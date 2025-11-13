@@ -48,7 +48,7 @@ const toggleClipSelection = options => {
     options.clipSelection = !options.clipSelection;
     document.querySelector("#selected").classList.toggle("checked");
     document.querySelector("#document").classList.toggle("checked");
-    browser.storage.sync.set(options).then(() => clipSite()).catch((error) => {
+    chrome.storage.sync.set(options).then(() => clipSite()).catch((error) => {
         console.error(error);
     });
 }
@@ -56,12 +56,12 @@ const toggleClipSelection = options => {
 const toggleIncludeTemplate = options => {
     options.includeTemplate = !options.includeTemplate;
     document.querySelector("#includeTemplate").classList.toggle("checked");
-    browser.storage.sync.set(options).then(() => {
-        browser.contextMenus.update("toggle-includeTemplate", {
+    chrome.storage.sync.set(options).then(() => {
+        chrome.contextMenus.update("toggle-includeTemplate", {
             checked: options.includeTemplate
         });
         try {
-            browser.contextMenus.update("tabtoggle-includeTemplate", {
+            chrome.contextMenus.update("tabtoggle-includeTemplate", {
                 checked: options.includeTemplate
             });
         } catch { }
@@ -74,12 +74,12 @@ const toggleIncludeTemplate = options => {
 const toggleDownloadImages = options => {
     options.downloadImages = !options.downloadImages;
     document.querySelector("#downloadImages").classList.toggle("checked");
-    browser.storage.sync.set(options).then(() => {
-        browser.contextMenus.update("toggle-downloadImages", {
+    chrome.storage.sync.set(options).then(() => {
+        chrome.contextMenus.update("toggle-downloadImages", {
             checked: options.downloadImages
         });
         try {
-            browser.contextMenus.update("tabtoggle-downloadImages", {
+            chrome.contextMenus.update("tabtoggle-downloadImages", {
                 checked: options.downloadImages
             });
         } catch { }
@@ -96,41 +96,49 @@ const showOrHideClipOption = selection => {
     }
 }
 
-const clipSite = id => {
-    return browser.tabs.executeScript(id, { code: "getSelectionAndDom()" })
-        .then((result) => {
-            if (result && result[0]) {
-                showOrHideClipOption(result[0].selection);
-                let message = {
-                    type: "clip",
-                    dom: result[0].dom,
-                    selection: result[0].selection
-                }
-                return browser.storage.sync.get(defaultOptions).then(options => {
-                    browser.runtime.sendMessage({
-                        ...message,
-                        ...options
-                    });
-                }).catch(err => {
-                    console.error(err);
-                    showError(err)
-                    return browser.runtime.sendMessage({
-                        ...message,
-                        ...defaultOptions
-                    });
-                }).catch(err => {
-                    console.error(err);
-                    showError(err)
-                });
-            }
-        }).catch(err => {
-            console.error(err);
-            showError(err)
+const clipSite = () => {
+    chrome.tabs.query({ active: true, currentWindow: true }).then(([tab]) => {
+      chrome.scripting.executeScript({
+        target: { tabId: tab.id },
+        files: ["/background/Readability.js", "/contentScript/contentScript.js"],
+      }).then(() => {
+        chrome.tabs.sendMessage(tab.id, { type: "get_selection_and_dom" }, (response) => {
+          if (chrome.runtime.lastError) {
+            console.error(chrome.runtime.lastError);
+            showError(chrome.runtime.lastError);
+            return;
+          }
+          if (response) {
+            showOrHideClipOption(response.selection);
+            let message = {
+              type: "clip",
+              dom: response.dom,
+              selection: response.selection,
+            };
+            chrome.storage.sync.get(defaultOptions).then((options) => {
+              chrome.runtime.sendMessage({
+                ...message,
+                ...options,
+              });
+            }).catch((err) => {
+              console.error(err);
+              showError(err);
+              chrome.runtime.sendMessage({
+                ...message,
+                ...defaultOptions,
+              });
+            });
+          }
         });
-}
+      }).catch((err) => {
+        console.error(err);
+        showError(err);
+      });
+    });
+  };
 
 // inject the necessary scripts
-browser.storage.sync.get(defaultOptions).then(options => {
+chrome.storage.sync.get(defaultOptions).then(options => {
     checkInitialSettings(options);
     
     document.getElementById("selected").addEventListener("click", (e) => {
@@ -150,37 +158,17 @@ browser.storage.sync.get(defaultOptions).then(options => {
         toggleDownloadImages(options);
     });
     
-    return browser.tabs.query({
-        currentWindow: true,
-        active: true
-    });
-}).then((tabs) => {
-    var id = tabs[0].id;
-    var url = tabs[0].url;
-    browser.tabs.executeScript(id, {
-        file: "/browser-polyfill.min.js"
-    })
-    .then(() => {
-        return browser.tabs.executeScript(id, {
-            file: "/contentScript/contentScript.js"
-        });
-    }).then( () => {
-        console.info("Successfully injected MarkDownload content script");
-        return clipSite(id);
-    }).catch( (error) => {
-        console.error(error);
-        showError(error);
-    });
+    clipSite();
 });
 
 // listen for notifications from the background page
-browser.runtime.onMessage.addListener(notify);
+chrome.runtime.onMessage.addListener(notify);
 
 //function to send the download message to the background page
 function sendDownloadMessage(text) {
     if (text != null) {
 
-        return browser.tabs.query({
+        return chrome.tabs.query({
             currentWindow: true,
             active: true
         }).then(tabs => {
@@ -192,7 +180,7 @@ function sendDownloadMessage(text) {
                 imageList: imageList,
                 mdClipsFolder: mdClipsFolder
             };
-            return browser.runtime.sendMessage(message);
+            return chrome.runtime.sendMessage(message);
         });
     }
 }
@@ -239,4 +227,3 @@ function showError(err) {
     document.getElementById("spinner").style.display = 'none';
     cm.setValue(`Error clipping the page\n\n${err}`)
 }
-
