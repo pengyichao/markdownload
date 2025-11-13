@@ -1,7 +1,8 @@
-function notifyExtension() {
-    // send a message that the content should be clipped
-    browser.runtime.sendMessage({ type: "clip", dom: content});
-}
+chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
+  if (request.type === "get_selection_and_dom") {
+    sendResponse(getSelectionAndDom());
+  }
+});
 
 function getHTMLOfDocument() {
     // make sure a title tag exists so that pageTitle is not empty and
@@ -116,55 +117,3 @@ function downloadMarkdown(filename, text) {
     link.href = datauri;
     link.click();
 }
-
-function downloadImage(filename, url) {
-
-    /* Link with a download attribute? CORS says no.
-    var link = document.createElement('a');
-    link.download = filename.substring(0, filename.lastIndexOf('.'));
-    link.href = url;
-    console.log(link);
-    link.click();
-    */
-
-    /* Try via xhr? Blocked by CORS.
-    var xhr = new XMLHttpRequest();
-    xhr.open('GET', url, true);
-    xhr.responseType = 'blob';
-    xhr.onload = () => {
-        console.log('onload!')
-        var file = new Blob([xhr.response], {type: 'application/octet-stream'});
-        var link = document.createElement('a');
-        link.download = filename;//.substring(0, filename.lastIndexOf('.'));
-        link.href = window.URL.createObjectURL(file);
-        console.log(link);
-        link.click();
-    }
-    xhr.send();
-    */
-
-    /* draw on canvas? Inscure operation
-    let img = new Image();
-    img.src = url;
-    img.onload = () => {
-        let canvas = document.createElement("canvas");
-        let ctx = canvas.getContext("2d");
-        canvas.width = img.width;
-        canvas.height = img.height;
-        ctx.drawImage(img, 0, 0);
-
-        var link = document.createElement('a');
-        const ext = filename.substring(filename.lastIndexOf('.'));
-        link.download = filename;
-        link.href = canvas.toDataURL(`image/png`);
-        console.log(link);
-        link.click();
-    }
-    */
-}
-
-(function loadPageContextScript(){
-    var s = document.createElement('script');
-    s.src = browser.runtime.getURL('contentScript/pageContext.js');
-    (document.head||document.documentElement).appendChild(s);
-})()
