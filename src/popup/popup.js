@@ -1,6 +1,4 @@
-
 // default variables
-var selectedText = null;
 var imageList = null;
 var mdClipsFolder = '';
 
@@ -64,7 +62,7 @@ const toggleIncludeTemplate = options => {
             chrome.contextMenus.update("tabtoggle-includeTemplate", {
                 checked: options.includeTemplate
             });
-        } catch { }
+        } catch { } // Ignore errors if the context menu doesn't exist
         return clipSite()
     }).catch((error) => {
         console.error(error);
@@ -82,62 +80,37 @@ const toggleDownloadImages = options => {
             chrome.contextMenus.update("tabtoggle-downloadImages", {
                 checked: options.downloadImages
             });
-        } catch { }
+        } catch { } // Ignore errors if the context menu doesn't exist
     }).catch((error) => {
         console.error(error);
     });
 }
-const showOrHideClipOption = selection => {
-    if (selection) {
-        document.getElementById("clipOption").style.display = "flex";
-    }
-    else {
-        document.getElementById("clipOption").style.display = "none";
-    }
-}
 
+/**
+ * Sends a message to the service worker to initiate the clipping process.
+ * The popup is "dumb" and only tells the service worker to act.
+ */
 const clipSite = () => {
     chrome.tabs.query({ active: true, currentWindow: true }).then(([tab]) => {
-      chrome.scripting.executeScript({
-        target: { tabId: tab.id },
-        files: ["/background/Readability.js", "/contentScript/contentScript.js"],
-      }).then(() => {
-        chrome.tabs.sendMessage(tab.id, { type: "get_selection_and_dom" }, (response) => {
-          if (chrome.runtime.lastError) {
-            console.error(chrome.runtime.lastError);
-            showError(chrome.runtime.lastError);
+        if (!tab) {
+            showError("Could not find active tab.");
             return;
-          }
-          if (response) {
-            showOrHideClipOption(response.selection);
-            let message = {
-              type: "clip",
-              dom: response.dom,
-              selection: response.selection,
-            };
-            chrome.storage.sync.get(defaultOptions).then((options) => {
-              chrome.runtime.sendMessage({
-                ...message,
-                ...options,
-              });
-            }).catch((err) => {
-              console.error(err);
-              showError(err);
-              chrome.runtime.sendMessage({
-                ...message,
-                ...defaultOptions,
-              });
-            });
-          }
-        });
-      }).catch((err) => {
-        console.error(err);
-        showError(err);
-      });
-    });
-  };
+        }
+        // Get options and then send the message to the service worker.
+        // The service worker will handle injection and all other logic.
+        chrome.storage.sync.get(defaultOptions)
+            .then(options => {
+                chrome.runtime.sendMessage({
+                    type: "clip",
+                    tab: tab,
+                    clipSelection: options.clipSelection,
+                });
+            })
+            .catch(showError);
+    }).catch(showError);
+};
 
-// inject the necessary scripts
+// Initial setup when the popup is opened
 chrome.storage.sync.get(defaultOptions).then(options => {
     checkInitialSettings(options);
     
@@ -158,6 +131,7 @@ chrome.storage.sync.get(defaultOptions).then(options => {
         toggleDownloadImages(options);
     });
     
+    // Kick off the clipping process as soon as the popup is loaded.
     clipSite();
 });
 
@@ -167,7 +141,6 @@ chrome.runtime.onMessage.addListener(notify);
 //function to send the download message to the background page
 function sendDownloadMessage(text) {
     if (text != null) {
-
         return chrome.tabs.query({
             currentWindow: true,
             active: true
@@ -200,13 +173,10 @@ async function downloadSelection(e) {
     }
 }
 
-//function that handles messages from the injected script into the site
+//function that handles messages from the service worker
 function notify(message) {
-    // message for displaying markdown
     if (message.type == "display.md") {
-
         // set the values from the message
-        //document.getElementById("md").value = message.markdown;
         cm.setValue(message.markdown);
         document.getElementById("title").value = message.article.title;
         imageList = message.imageList;
@@ -218,6 +188,8 @@ function notify(message) {
          // focus the download button
         document.getElementById("download").focus();
         cm.refresh();
+    } else if (message.type == "error") {
+        showError(message.error);
     }
 }
 

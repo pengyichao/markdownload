@@ -38,12 +38,10 @@
   },
   "options_ui": {
     "page": "options/options.html",
-    "browser_style": false,
-    "chrome_style": false,
     "open_in_tab": false
   },
   "commands": {
-    "_execute_browser_action": {
+    "_execute_action": {
       "suggested_key": {
         "default": "Alt+Shift+M"
       }
@@ -82,7 +80,7 @@
   "web_accessible_resources": [
     {
       "resources": [
-        "background/Readability.js",
+        "shared/lib/Readability.js",
         "contentScript/contentScript.js"
       ],
       "matches": [
